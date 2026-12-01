@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pcdlm"
+version = "0.1.0"
+description = "PC-Delta: continual byte-level language model with predictive-coding (gated delta-rule) fast weights, replay and EMA consolidation. CPU or CUDA."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.2"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+exe = ["pyinstaller>=6.6"]
+
+[project.scripts]
+pcdlm = "pcdlm.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pcdlm*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

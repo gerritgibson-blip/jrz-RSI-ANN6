@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      cuda_exe:
+        description: 'Also build the CUDA Windows executable (large, ~3-4 GB)'
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install (CPU torch)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[test]"
+      - run: pcdlm selftest --device cpu
+      - run: python -m pytest -q
+
+  exe-cpu:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build pcdlm.exe (CPU)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[exe]"
+          cd packaging
+          pyinstaller --noconfirm --distpath ..\dist --workpath ..\build pcdlm.spec
+          ..\dist\pcdlm\pcdlm.exe selftest --device cpu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcdlm-windows-cpu
+          path: dist/pcdlm
+
+  exe-cuda:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && inputs.cuda_exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build pcdlm.exe (CUDA)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          $ok = $false
+          foreach ($c in 'cu130','cu128','cu126') {
+            python -m pip install torch --index-url "https://download.pytorch.org/whl/$c"
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+          }
+          if (-not $ok) { throw 'no CUDA torch wheel installed' }
+          python -m pip install -e ".[exe]"
+          cd packaging
+          pyinstaller --noconfirm --distpath ..\dist --workpath ..\build pcdlm.spec
+          ..\dist\pcdlm\pcdlm.exe selftest --device cpu   # runner has no GPU; checks the bundle loads
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcdlm-windows-cuda
+          path: dist/pcdlm
